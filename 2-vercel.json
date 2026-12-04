@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/check.js": { "maxDuration": 30, "includeFiles": "public/**" }
+  }
+}
