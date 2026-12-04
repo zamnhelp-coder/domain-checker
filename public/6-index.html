@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فاحص النطاقات</title>
+<style>
+@font-face{font-family:'Noto Sans Arabic';font-weight:400;font-display:swap;src:url(/fonts/4-NotoSansArabic-400.ttf) format('truetype')}
+@font-face{font-family:'Noto Sans Arabic';font-weight:700;font-display:swap;src:url(/fonts/5-NotoSansArabic-700.ttf) format('truetype')}
+:root{--bg:#f4f6f9;--card:#fff;--tx:#1b2430;--mut:#6a7686;--bd:#e1e6ee;--ok:#12805c;--bad:#c62f3b;--warn:#b7791f;--pri:#1f5fd1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans Arabic",Tahoma,Arial,sans-serif;line-height:1.6}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:12px 0 4px}
+.sub{color:var(--mut);margin:0 0 16px;font-size:.95rem}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1 1 220px;padding:12px;border:1px solid var(--bd);border-radius:10px;font-size:1rem;direction:ltr;text-align:left;background:#fff}
+button{padding:12px 20px;border:0;border-radius:10px;background:var(--pri);color:#fff;font-size:1rem;cursor:pointer}
+button:disabled{opacity:.6}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:14px}
+.card h2{font-size:1.05rem;margin:0 0 10px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--bd);flex-wrap:wrap}
+.row:first-of-type{border-top:0}
+.k{color:var(--mut)}
+.v{direction:ltr;text-align:left;word-break:break-all;max-width:100%}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.8rem;background:#eef2f8;margin-inline-start:6px}
+.err{color:var(--bad)}
+.msg{margin-top:14px;padding:12px;border-radius:10px;background:#fdecee;color:var(--bad)}
+.hide{display:none}
+.rt{font-weight:600;margin:10px 0 2px}
+details{margin-top:8px}
+footer{color:var(--mut);font-size:.8rem;text-align:center;margin:24px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>فاحص النطاقات</h1>
+<p class="sub">اكتب اسم دومين أو رابط موقع، وهيطلع لك تقرير DNS وبيانات التسجيل وهيدرز الحماية وشهادة SSL.</p>
+<form id="f">
+<input id="q" type="text" placeholder="مثال: example.com" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" required maxlength="300">
+<button id="b" type="submit">افحص</button>
+</form>
+<div id="msg" class="msg hide"></div>
+<div id="out"></div>
+<footer>فحص عادي للدومين فقط، بدون فحص منافذ.</footer>
+</div>
+<script>
+const DNSN={A:'A (عنوان IPv4)',AAAA:'AAAA (عنوان IPv6)',CNAME:'CNAME (اسم بديل)',NS:'NS (خوادم الأسماء)',MX:'MX (خوادم البريد)',TXT:'TXT (سجلات نصية)'};
+const HN={'strict-transport-security':'HSTS: النقل الآمن الصارم','content-security-policy':'CSP: سياسة أمان المحتوى','x-frame-options':'X-Frame-Options: منع التضمين في إطارات','x-content-type-options':'X-Content-Type-Options: منع تخمين نوع الملف','referrer-policy':'Referrer-Policy: سياسة المصدر المُحيل','permissions-policy':'Permissions-Policy: سياسة الصلاحيات'};
+const HA={'content-type':'نوع المحتوى','content-length':'حجم المحتوى','content-encoding':'ترميز المحتوى','content-language':'لغة المحتوى','date':'التاريخ','server':'الخادم','location':'التحويل إلى','cache-control':'التحكم في التخزين المؤقت','expires':'تاريخ الانتهاء','last-modified':'آخر تعديل','etag':'معرّف النسخة','set-cookie':'ضبط الكوكيز','connection':'الاتصال','vary':'يتغير حسب','age':'العمر في التخزين المؤقت','accept-ranges':'دعم الطلب الجزئي','transfer-encoding':'ترميز النقل','keep-alive':'إبقاء الاتصال','via':'عبر','link':'روابط','alt-svc':'خدمة بديلة','x-powered-by':'مشغّل بواسطة','access-control-allow-origin':'السماح بالمصدر','strict-transport-security':'النقل الآمن الصارم','content-security-policy':'سياسة أمان المحتوى','x-frame-options':'منع التضمين في إطارات','x-content-type-options':'منع تخمين نوع الملف','referrer-policy':'سياسة المصدر المُحيل','permissions-policy':'سياسة الصلاحيات','x-xss-protection':'حماية XSS','report-to':'الإبلاغ إلى','nel':'تقارير أخطاء الشبكة','cf-ray':'معرّف طلب كلاود فلير','x-cache':'حالة التخزين المؤقت','x-request-id':'معرّف الطلب'};
+const ST={'client transfer prohibited':'ممنوع النقل من العميل','client update prohibited':'ممنوع التحديث من العميل','client delete prohibited':'ممنوع الحذف من العميل','client renew prohibited':'ممنوع التجديد من العميل','client hold':'موقوف من المسجّل','server transfer prohibited':'ممنوع النقل من الخادم','server update prohibited':'ممنوع التحديث من الخادم','server delete prohibited':'ممنوع الحذف من الخادم','server renew prohibited':'ممنوع التجديد من الخادم','server hold':'موقوف من السجل','active':'نشط','ok':'نشط','inactive':'غير نشط','pending delete':'قيد الحذف','pending transfer':'قيد النقل','pending create':'قيد الإنشاء','pending renew':'قيد التجديد','pending update':'قيد التحديث','redemption period':'فترة الاسترداد','add period':'فترة الإضافة','renew period':'فترة التجديد','auto renew period':'فترة التجديد التلقائي','transfer period':'فترة النقل','locked':'مقفل','associated':'مرتبط','removed':'محذوف','validated':'تم التحقق'};
+const ER={ENODATA:'لا توجد بيانات',ENOTFOUND:'غير موجود',ESERVFAIL:'فشل خادم الأسماء',ETIMEOUT:'انتهت المهلة',ECONNREFUSED:'تم رفض الاتصال',ECONNRESET:'انقطع الاتصال',EREFUSED:'رفض خادم الأسماء الطلب',EAI_AGAIN:'تعذر الوصول لخادم الأسماء مؤقتًا',ENOTIMP:'غير مدعوم',EBADRESP:'رد غير صالح',ECANCELLED:'أُلغي الطلب'};
+function stAr(x){const k=String(x).replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().trim();return ST[k]?esc(ST[k])+' <span class="k" dir="ltr">('+esc(x)+')</span>':esc(x)}
+function errAr(e){e=String(e==null?'':e);if(ER[e])return ER[e]+' ('+e+')';
+ const m=[[/self[- ]signed/i,'شهادة موقّعة ذاتيًا'],[/expired/i,'الشهادة منتهية'],[/unable to verify|unable to get (local )?issuer/i,'تعذر التحقق من جهة إصدار الشهادة'],[/hostname|altnames|not in the cert/i,'اسم الدومين لا يطابق الشهادة'],[/ECONNREFUSED/,'تم رفض الاتصال'],[/ECONNRESET/,'انقطع الاتصال'],[/ETIMEDOUT|timed out/i,'انتهت مهلة الاتصال'],[/ENOTFOUND/,'الدومين غير موجود'],[/EHOSTUNREACH/,'تعذر الوصول إلى الخادم'],[/EPROTO|handshake|alert|wrong version|ssl routines/i,'فشل التفاوض الآمن (TLS)'],[/certificate/i,'مشكلة في الشهادة'],[/abort|timeout|انتهت المهلة/i,'انتهت المهلة'],[/fetch failed/i,'تعذر الاتصال بالخدمة']];
+ for(const [r,t] of m) if(r.test(e)) return t+' <span class="k" dir="ltr">('+esc(e.length>120?e.slice(0,120)+'…':e)+')</span>';
+ return esc(e)}
+const $=id=>document.getElementById(id);
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fmt(d){if(!d)return '—';const x=new Date(d);return isNaN(x)?esc(d):x.toISOString().slice(0,10)}
+function row(k,v,cls){return '<div class="row"><span class="k">'+esc(k)+'</span><span class="v '+(cls||'')+'">'+v+'</span></div>'}
+function card(t,body){return '<div class="card"><h2>'+t+'</h2>'+body+'</div>'}
+function fail(t,e){return card(t,'<div class="err">تعذر الفحص: '+(!/[A-Za-z]{4,}/.test(String(e))?esc(e):errAr(e))+'</div>')}
+function list(a){if(a&&a.error)return '<span class="err">خطأ: '+errAr(a.error)+'</span>';return a&&a.length?a.map(esc).join('<br>'):'<span class="k">لا يوجد</span>'}
+function render(r){
+ let h='<div class="card"><b dir="ltr">'+esc(r.domain)+'</b>'+(r.ip?' <span class="tag">عنوان IP: <span dir="ltr">'+esc(r.ip)+'</span></span>':'')+'</div>';
+ if(r.dns.ok){const d=r.dns.data;h+=card('سجلات DNS',['A','AAAA','CNAME','NS','MX','TXT'].map(t=>'<div class="rt">'+DNSN[t]+'</div><div class="v">'+list(d[t])+'</div>').join(''))}else h+=fail('سجلات DNS',r.dns.error);
+ if(r.whois.ok){const w=r.whois.data;h+=card('معلومات النطاق (WHOIS)',row('المسجّل',esc(w.registrar||'—'))+row('تاريخ التسجيل',fmt(w.registered))+row('تاريخ الانتهاء',fmt(w.expires))+row('آخر تحديث',fmt(w.updated))+row('خوادم الأسماء',w.nameservers.length?w.nameservers.map(esc).join('<br>'):'—')+row('الحالة',w.status.length?w.status.map(stAr).join('<br>'):'—'))}else h+=fail('معلومات النطاق (WHOIS)',r.whois.error);
+ if(r.headers.ok){const x=r.headers.data;let s=row('الاتصال',esc(x.scheme.toUpperCase())+' — الرمز '+x.status)+(x.location?row('تحويل إلى',esc(x.location)):'')+(x.server?row('الخادم',esc(x.server)):'');
+  s+='<div class="rt">هيدرز الحماية: '+x.score+' من '+x.total+'</div>';
+  s+=x.security.map(i=>'<div class="row"><span><b>'+esc(HN[i.label.toLowerCase()]||i.label)+'</b><br><span class="k">'+esc(i.why)+'</span></span><span class="v '+(i.present?'ok':'bad')+'">'+(i.present?'موجود':'غير موجود')+(i.value?'<br><small>'+esc(i.value.slice(0,160))+'</small>':'')+'</span></div>').join('');
+  s+='<details><summary>كل الهيدرز</summary>'+Object.entries(x.all).map(([k,v])=>row(HA[k]?HA[k]+' ('+k+')':k,esc(v))).join('')+'</details>';
+  h+=card('هيدرز HTTP (ترويسات الاستجابة)',s)}else h+=fail('هيدرز HTTP (ترويسات الاستجابة)',r.headers.error);
+ if(r.ssl.ok){const c=r.ssl.data;const dc=c.expired?'bad':c.daysLeft<=14?'warn':'ok';
+  h+=card('شهادة SSL (التشفير)',row('الاتصال',c.trusted&&c.hostnameMatches&&!c.expired?'صحيح':'فيه مشكلة'+(c.trustError?' ('+errAr(c.trustError)+')':''),c.trusted&&c.hostnameMatches&&!c.expired?'ok':'bad')+row('المُصدر',esc(c.issuer||'—'))+row('صادرة لـ',esc(c.subject||'—'))+row('تطابق اسم الدومين',c.hostnameMatches?'نعم':'لا',c.hostnameMatches?'ok':'bad')+row('بداية الصلاحية',fmt(c.validFrom))+row('تاريخ الانتهاء',fmt(c.validTo))+row('الأيام المتبقية',c.expired?'منتهية':c.daysLeft+' يوم',dc)+row('البروتوكول',esc(c.protocol||'—')))}else h+=fail('شهادة SSL',r.ssl.error);
+ $('out').innerHTML=h}
+$('f').addEventListener('submit',async e=>{
+ e.preventDefault();const b=$('b'),m=$('msg');m.className='msg hide';$('out').innerHTML='';b.disabled=true;b.textContent='جارٍ الفحص...';
+ try{const r=await fetch('/api/check?q='+encodeURIComponent($('q').value));const j=await r.json();
+  if(!r.ok){m.textContent=j.error||'حصل خطأ.';m.className='msg'}else render(j)}
+ catch{m.textContent='تعذر الاتصال بالخادم.';m.className='msg'}
+ b.disabled=false;b.textContent='افحص'});
+</script>
+</body>
+</html>
